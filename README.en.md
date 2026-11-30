@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · English
 
+[![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/lubin-github/stillpoint)
+
 ![Stillpoint — Activity-aware workspace lock and encrypted host-plugin vault for DeepSeek Harness](assets/cover.png)
 
 **Stillpoint** (npm package: `stillpoint`) is an **activity-aware workspace lock and encrypted host-plugin lifecycle manager** for **DeepSeek Harness (DSH)** Desktop and Web. It supports weekly-preset or five-field Cron scheduled locking as well as instant manual locking: when a scheduled lock comes due, Stillpoint waits for the UI to go idle (90 seconds without clicks, typing, or scrolling, or when the window moves to the background), displays the lock screen, and lets DSH-tracked agents and background jobs finish gracefully before unloading managed Host `.cjs` plugins. Managed plugin source code and SMTP credentials are encrypted at rest with **Argon2id + AES-256-GCM**, and unlocking requires both a **master password** and a **six-digit email verification code (Email OTP)**.
@@ -22,7 +24,7 @@ When you step away from your desk, finish work for the day, or run DeepSeek Harn
 
 | Component | Implementation Details |
 | --- | --- |
-| **Package & compatibility** | npm: `stillpoint` (`v1.0.10`) · Node.js `>=22` · DSH Desktop & Web `>=0.2.2-rc.5 <0.3.0` |
+| **Package & compatibility** | npm: `stillpoint` (`v1.0.11`) · Node.js `>=22` · DSH Desktop & Web `>=0.2.2-rc.5 <0.3.0` |
 | **Lock triggers** | Manual lock, weekly schedule preset (defaults to Mon–Fri `18:00` `Asia/Shanghai`, disabled initially), 5-field Cron, locked-on-restart boot gate, and downtime catch-up check |
 | **Activity & work detection** | 25s UI activity leases, 90s foreground interaction grace window, 5s check cadence; tracks live DSH agents (`running`) and background jobs (`running` / `stopping`) |
 | **Cryptography & vault** | Worker-thread Argon2id (`64 MiB` memory, 3 iterations, parallelism 1) + domain-separated AES-256-GCM encryption for managed plugin source and SMTP authorization codes |
@@ -128,3 +130,7 @@ npm ci --ignore-scripts
 npm test
 npm pack --ignore-scripts
 ```
+
+## Community Listing Statement
+
+This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.

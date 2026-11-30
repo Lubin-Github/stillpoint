@@ -2,6 +2,8 @@
 
 简体中文 · [English](https://github.com/Lubin-Github/stillpoint/blob/main/README.en.md)
 
+[![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/lubin-github/stillpoint)
+
 ![Stillpoint — 面向 DeepSeek Harness 的活动感知工作区锁屏与托管插件加密隔离封面](assets/cover.png)
 
 **Stillpoint**（npm 包名：`stillpoint`）是面向 **DeepSeek Harness（DSH）** Desktop 与 Web 的**活动感知工作区锁屏与托管插件加密卸载插件**。它支持按周预设或五段式 Cron 定时锁屏与手动锁屏：计划时间到达时先等待界面空闲（90 秒无点击、键入或滚动，或窗口切入后台），并在锁屏期间让 DSH 跟踪的活动 Agent 和后台作业平稳跑完，任务全部结束后再自动卸载托管的 Host `.cjs` 插件；插件源码与 SMTP 授权码使用 **Argon2id + AES-256-GCM** 加密存储，解锁需同时通过**主密码 + 六位邮箱动态验证码（Email OTP）**双重校验。
@@ -22,7 +24,7 @@
 
 | 模块 | 实际实现规格 |
 | --- | --- |
-| **包名与运行环境** | npm：`stillpoint`（`v1.0.10`）· Node.js `>=22` · DSH Desktop / Web `>=0.2.2-rc.5 <0.3.0` |
+| **包名与运行环境** | npm：`stillpoint`（`v1.0.11`）· Node.js `>=22` · DSH Desktop / Web `>=0.2.2-rc.5 <0.3.0` |
 | **触发方式** | 手动立即锁定、按周预设（默认周一至周五 `18:00` `Asia/Shanghai`，初始关闭）、五段式 Cron 表达式、Host 重启默认锁定及停机到期补锁 |
 | **活动与任务检测** | 25 秒前端活动租约、90 秒前台交互缓冲、5 秒轮询检查；自动识别运行中的 DSH Agent 与 `running` / `stopping` 后台作业 |
 | **密钥派生与加密** | 独立 Worker 执行 Argon2id（`64 MiB` 内存、3 次迭代、并行度 1）；AES-256-GCM 分离派生密钥加密托管插件源码与 SMTP 授权码 |
@@ -123,3 +125,7 @@ npm ci --ignore-scripts
 npm test
 npm pack --ignore-scripts
 ```
+
+## 社区收录声明
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
