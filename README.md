@@ -24,7 +24,7 @@
 
 | 模块 | 实际实现规格 |
 | --- | --- |
-| **包名与运行环境** | npm：`stillpoint`（`v1.0.11`）· Node.js `>=22` · DSH Desktop / Web `>=0.2.2-rc.5 <0.3.0` |
+| **包名与运行环境** | npm：`stillpoint`（`v1.0.12`）· Node.js `>=22` · DSH Desktop / Web `^0.2.2-rc.5` 或 `^0.3.0-rc.1` |
 | **触发方式** | 手动立即锁定、按周预设（默认周一至周五 `18:00` `Asia/Shanghai`，初始关闭）、五段式 Cron 表达式、Host 重启默认锁定及停机到期补锁 |
 | **活动与任务检测** | 25 秒前端活动租约、90 秒前台交互缓冲、5 秒轮询检查；自动识别运行中的 DSH Agent 与 `running` / `stopping` 后台作业 |
 | **密钥派生与加密** | 独立 Worker 执行 Argon2id（`64 MiB` 内存、3 次迭代、并行度 1）；AES-256-GCM 分离派生密钥加密托管插件源码与 SMTP 授权码 |
@@ -34,7 +34,7 @@
 
 ## 安装
 
-已验证 DSH Desktop / Web `0.2.2-rc.5`。
+已验证 DSH Desktop / Web `0.3.0-rc.1`，并继续支持 `0.2.2-rc.5` 起的 0.2.x 版本。
 
 ### 通过命令行或 npm 安装
 
@@ -45,7 +45,7 @@ dsh plugin --profile web add stillpoint
 Desktop 配置可将 `--profile web` 替换为 `--profile desktop`。若新发布的 npm 版本处于 24 小时冷却窗口或尚未同步，可直接从 GitHub Release 安装预打包包：
 
 ```sh
-dsh plugin --profile web add https://github.com/Lubin-Github/stillpoint/releases/download/v1.0.11/stillpoint-1.0.11.tgz
+dsh plugin --profile web add https://github.com/Lubin-Github/stillpoint/releases/download/v1.0.12/stillpoint-1.0.12.tgz
 ```
 
 安装应用后刷新界面，打开 **设置 → Stillpoint**，或从首次启动提示进入配置。SMTP 测试通过前，手动锁定与定时锁定均不可用。
@@ -67,7 +67,7 @@ npm ci --ignore-scripts
 npm pack --ignore-scripts
 ```
 
-通过当前 DSH 配置的插件管理器安装生成的 `stillpoint-1.0.11.tgz`（填写本地绝对路径），应用后刷新界面。打开 **设置 → Stillpoint**，或从首次启动提示进入配置。SMTP 测试通过前，手动锁定与定时锁定均不可用。
+通过当前 DSH 配置的插件管理器安装生成的 `stillpoint-1.0.12.tgz`（填写本地绝对路径），应用后刷新界面。打开 **设置 → Stillpoint**，或从首次启动提示进入配置。SMTP 测试通过前，手动锁定与定时锁定均不可用。
 
 ## 配置 SMTP 与解锁流程
 

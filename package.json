@@ -1,6 +1,6 @@
 {
   "name": "stillpoint",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Activity-aware workspace lock and Argon2id + AES-256-GCM encrypted host-plugin vault for DeepSeek Harness (DSH), with graceful agent draining and email OTP unlock.",
   "license": "MIT",
   "author": "Lubin-Github",
@@ -60,7 +60,7 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": "^0.2.2-rc.5 || ^0.3.0-rc.1"
   },
   "dependencies": {
     "@noble/hashes": "1.8.0",
