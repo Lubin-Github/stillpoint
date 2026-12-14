@@ -16,6 +16,18 @@
       },
       "versions": [
         {
+          "version": "1.0.12",
+          "publishTimestamp": 1797212637,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Lubin-Github/stillpoint.git",
+            "commit": "aa856f4cef31fc99072de7e08c7be9ac56138f17"
+          },
+          "engines": {
+            "dsh": "^0.2.2-rc.5 || ^0.3.0-rc.1"
+          }
+        },
+        {
           "version": "1.0.11",
           "publishTimestamp": 1795771907,
           "source": {
