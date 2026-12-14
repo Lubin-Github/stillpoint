@@ -97,6 +97,8 @@ test('Host boot injects setup, real lock and storage recovery as distinct states
           global: { get: () => auditStored, set: async state => { auditStored = state; } },
           close: async () => { auditClosed = true; },
         };
+        assert.equal(spec.name, 'dsh_lock_gate');
+        assert.equal(spec.version, 1);
         if (openFails) throw Object.assign(new Error('storage unavailable'), { code: 'EACCES' });
         return {
           global: { get: () => stored === null ? spec.global.initial : { snapshot: stored }, set: async () => assert.fail('startup should not write') },
@@ -112,6 +114,8 @@ test('Host boot injects setup, real lock and storage recovery as distinct states
     try {
       const table = [];
       injectIndex(table, { id: 'different-peer' });
+      injectIndex(table, { id: browserPeer.id, principal: { kind: 'guest' } });
+      injectIndex(table, { principal: { kind: 'owner' }, signal: AbortSignal.abort() });
       assert.deepEqual(table, []);
       injectIndex(table, browserPeer);
       assert.deepEqual(table, [
@@ -120,6 +124,9 @@ test('Host boot injects setup, real lock and storage recovery as distinct states
         } },
         { kind: 'global', name: '__DSH_LOCK_GATE_INITIAL__', value: mode === 'locked' },
       ]);
+      const desktop = [];
+      injectIndex(desktop, { id: 'desktop', principal: { kind: 'owner' } });
+      assert.deepEqual(desktop, table);
     } finally { await dispose(); }
     assert.equal(closed, !openFails);
     assert.equal(auditClosed, true);
@@ -316,7 +323,38 @@ test('Cron recognizes the exact scheduled minute in the configured time zone', (
   assert.equal(precedingOccurrence(schedule, exact - 1), exact - 86_400_000);
 });
 
-test('Host route admits only the current browser peer and same-origin JSON writes', async t => {
+test('DSH 0.3 routes use the live, pre-admitted owner without a second login', async t => {
+  const connection = { browserPeer: { id: 'internal' }, admit: () => assert.fail('unexpected second admission') };
+  const owner = { id: 'desktop', principal: { kind: 'owner' } };
+  const gate = { state: () => ({ mode: 'unlocked' }), action: body => ({ received: body.action }) };
+  const api = createRoute(connection, gate);
+  const audit = createRoute(connection, gate, { view: () => ({ entries: [] }) });
+  let peer = owner;
+  const server = createServer((req, res) => (req.url === AUDIT_PATH ? audit : api)(req, res, peer));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const read = (path, headers) => fetch(origin + path, { headers });
+  const write = () => fetch(origin + API_PATH, { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-lock-gate': '1' }, body: '{"action":"activity"}' });
+  assert.deepEqual(await (await read(API_PATH)).json(), { ok: true, state: gate.state() });
+  assert.deepEqual(await (await write()).json(), { ok: true, state: { received: 'activity' } });
+  peer = { ...owner, id: 'browser-login' };
+  assert.deepEqual(await (await read(AUDIT_PATH)).json(), { ok: true, entries: [] });
+  for (const path of [API_PATH, AUDIT_PATH]) {
+    assert.equal((await read(path, { origin: 'https://cross.example' })).status, 403);
+    assert.equal((await read(path, { cookie: `dsh-auth-${'a'.repeat(43)}=v2.api.signature` })).status, 403);
+  }
+  for (peer of [null, {}, { id: 'other' }, { ...owner, signal: AbortSignal.abort() },
+    { id: 'internal', principal: { kind: 'guest' } }]) {
+    assert.equal((await read(API_PATH)).status, 403);
+    assert.equal((await read(AUDIT_PATH)).status, 403);
+    assert.equal((await write()).status, 403);
+  }
+});
+
+test('Legacy Host route admits only the current browser peer and same-origin JSON writes', async t => {
   const browserPeer = { id: 'browser' };
   const connection = { browserPeer, admit: req => {
     if (req.headers.cookie === 'test=browser') return { peer: browserPeer };

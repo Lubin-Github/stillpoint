@@ -68,16 +68,29 @@ async function readAction(req) {
   }
 }
 
+function isOwnerSession(connection, peer) {
+  if (!peer || peer.signal?.aborted) return false;
+  // DSH 0.3 gives each login its own peer. Older hosts used one browser peer.
+  if (peer.principal !== undefined) return peer.principal?.kind === 'owner';
+  return typeof peer.id === 'string' && peer.id.length > 0 && peer.id === connection.browserPeer?.id;
+}
+
 export function createRoute(connection, gate, audit) {
-  return async (req, res) => {
+  return async (req, res, peer) => {
     try {
       if (req.method !== 'GET' && (audit || req.method !== 'POST')) {
         res.setHeader('Allow', audit ? 'GET' : 'GET, POST');
         throw new GateError('不支持此请求方法。', 405);
       }
-      const admission = connection.admit(req);
-      if ('rejection' in admission) throw new GateError('请通过 DSH 界面登录。', admission.rejection);
-      if (admission.peer.id !== connection.browserPeer.id || !isTrustedOrigin(req)) {
+      // WebServer hands us the authenticated peer; only older adapters need admission here.
+      if (peer === undefined) {
+        const admission = connection.admit(req);
+        if ('rejection' in admission) throw new GateError('请通过 DSH 界面登录。', admission.rejection);
+        peer = admission.peer;
+      }
+      // DSH /connect API cookies also carry owner privileges, but are not UI logins.
+      const apiCookie = /(?:^|;)\s*dsh-auth-[\w-]{43}\s*=\s*v2\./.test(req.headers.cookie ?? '');
+      if (!isOwnerSession(connection, peer) || apiCookie || !isTrustedOrigin(req)) {
         throw new GateError('请从此 DSH 实例的受信界面访问。', 403);
       }
       if (audit) {
@@ -169,7 +182,7 @@ export async function apply(ctx) {
   };
   try {
     ctx.on('webserver/index-inject', (table, peer) => {
-      if (peer.id !== connection.browserPeer.id) return;
+      if (!isOwnerSession(connection, peer)) return;
       const { mode, issue, draining, smtpConfigured, smtpVerified } = gate.state();
       table.push({
         kind: 'global', name: '__DSH_LOCK_GATE_BOOT__',
