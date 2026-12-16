@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
     const ACTIVITY_REQUEST_MS = 4000;
     const ACTIVITY_INPUTS = ['pointerdown', 'keydown', 'wheel'];
     const ACTIVITY_OPTIONS = { capture: true, passive: true };
-    const MAX_SOURCE_BYTES = 128 * 1024;
+    const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
     const DEFAULT_SCHEDULE = { enabled: false, cron: '0 18 * * 1-5', timezone: 'Asia/Shanghai' };
     const WEEKDAYS = [1, 2, 3, 4, 5];
     const WEEK = [...WEEKDAYS, 6, 0];
@@ -133,8 +133,19 @@ window.__ModuleLoader__.load({
       tested: 'Test email sent. Check your inbox.', lock: 'Lock now', confirmLock: 'Lock now? Unlocking requires the master password and an email code.',
       managedTitle: 'Managed plugins ({count})', empty: 'No plugins are managed yet.',
       manageAfterTest: 'Verify email before managing plugins.',
-      importTip: 'Choose one trusted, self-contained .cjs plugin. The lock service imports a copy and runs its code when unlocked.',
-      file: 'Plugin file', import: 'Import plugin', invalidFile: 'Choose one non-empty .cjs file up to 128 KiB.',
+      importTip: 'Import trusted plugin code. The lock service stores an encrypted copy and runs it when unlocked.',
+      importMode: 'Import from', packageMode: 'Plugin directory on Host', fileMode: 'Self-contained .cjs file',
+      directory: 'Absolute plugin directory path on Host',
+      directoryTip: 'Use a directory on the machine running DSH Host, with package.json and installed dependencies. The browser does not upload this directory.',
+      invalidDirectory: 'Enter an absolute plugin directory path on the DSH Host machine.',
+      hostOnly: 'Explicitly import the Host part only',
+      hostOnlyTip: 'Stillpoint does not manage Client code. If this package includes a Client entry, select this option to acknowledge that only its Host part will run.',
+      pluginConfig: 'Plugin configuration (JSON object)', configTip: 'Applied when the plugin starts. Use {} for no configuration.',
+      invalidConfig: 'Enter a valid JSON object for the plugin configuration; arrays and null are not accepted.',
+      configurePlugin: 'Configure', configureNamed: 'Configure {name}', savePluginConfig: 'Save configuration and restart',
+      configReplaceTip: 'Enter the complete replacement configuration. Saved secrets are not displayed. Saving restarts this managed plugin.',
+      configured: 'Plugin configuration saved and plugin restarted.', configureFailed: 'Could not configure this plugin. Check the configuration and master password.',
+      file: 'Plugin file', import: 'Import plugin', invalidFile: 'Choose one non-empty .cjs file up to 8 MiB.',
       invalidEncoding: 'The plugin file must contain valid UTF-8 text.',
       imported: 'Plugin imported.', remove: 'Remove', removeNamed: 'Remove {name}',
       confirmRemove: 'Remove {name} from managed plugins?', removed: 'Plugin removed.',
@@ -219,8 +230,19 @@ window.__ModuleLoader__.load({
       tested: '测试邮件已发送，请检查收件箱。', lock: '立即锁定', confirmLock: '立即锁定？解锁需要主密码和邮件验证码。',
       managedTitle: '托管插件（{count}）', empty: '暂无托管插件。',
       manageAfterTest: '邮箱验证成功后即可管理插件。',
-      importTip: '请选择一个可信的、可独立运行的 .cjs 插件。服务会导入副本，并在解锁时运行插件代码。',
-      file: '插件文件', import: '导入插件', invalidFile: '请选择一个非空且不超过 128 KiB 的 .cjs 文件。',
+      importTip: '请导入可信的插件代码。服务会加密保存副本，并在解锁时运行插件。',
+      importMode: '导入来源', packageMode: 'Host 本机插件目录', fileMode: '可独立运行的 .cjs 文件',
+      directory: 'Host 机器上的插件目录绝对路径',
+      directoryTip: '填写运行 DSH Host 的机器上的目录，需包含 package.json 及已安装的依赖。浏览器不会上传此目录。',
+      invalidDirectory: '请输入 DSH Host 机器上的插件目录绝对路径。',
+      hostOnly: '明确仅导入 Host 部分',
+      hostOnlyTip: 'Stillpoint 不托管 Client 代码。若插件包含 Client 入口，须勾选此项，确认仅运行其 Host 部分。',
+      pluginConfig: '插件配置（JSON 对象）', configTip: '在插件启动时生效。无配置时使用 {}。',
+      invalidConfig: '请输入有效的插件配置 JSON 对象，不接受数组或 null。',
+      configurePlugin: '配置', configureNamed: '配置 {name}', savePluginConfig: '保存配置并重启',
+      configReplaceTip: '请输入完整的替换配置。已保存的密钥不会显示。保存后会重启此托管插件。',
+      configured: '插件配置已保存并重启。', configureFailed: '无法配置插件，请检查配置内容和主密码。',
+      file: '插件文件', import: '导入插件', invalidFile: '请选择一个非空且不超过 8 MiB 的 .cjs 文件。',
       invalidEncoding: '插件文件必须使用 UTF-8 编码。',
       imported: '插件已导入。', remove: '移除', removeNamed: '移除 {name}', confirmRemove: '移除托管插件 {name}？', removed: '插件已移除。',
       lockedTitle: '工作区已锁定', lockedDescription: '输入主密码发送邮箱验证码，或填入 10 分钟内已收到的 6 位验证码解锁工作区。',
@@ -272,7 +294,10 @@ window.__ModuleLoader__.load({
       .dsh-lock-page :is(input:not([type=checkbox]), select), .dsh-lock-dialog input:not([type=checkbox]) { box-sizing: border-box;
         width: 100%; min-width: 0; height: 40px; padding: 7px 10px; border-radius: 8px;
         border: 1px solid var(--dsw-alias-border-l2); color: inherit; background: var(--dsw-alias-bg-layer-2); font: inherit; }
-      .dsh-lock-page :is(input, select, button, summary, .dsh-lock-audit-list):focus-visible,
+      .dsh-lock-page textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 10px; resize: vertical;
+        border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-layer-2);
+        font: 13px/1.5 ui-monospace, monospace; }
+      .dsh-lock-page :is(input, select, textarea, button, summary, .dsh-lock-audit-list):focus-visible,
       .dsh-lock-dialog :is(input, button, summary, .dsh-lock-audit-list):focus-visible {
         outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
       .dsh-lock-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -312,11 +337,12 @@ window.__ModuleLoader__.load({
       .dsh-lock-button[data-primary] { color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base));
         background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-label-primary)); border-color: transparent; }
       .dsh-lock-button[data-primary]:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-label-primary)); }
-      .dsh-lock-button:disabled, .dsh-lock-page :is(input, select):disabled { opacity: .55; cursor: default; }
+      .dsh-lock-button:disabled, .dsh-lock-page :is(input, select, textarea):disabled { opacity: .55; cursor: default; }
       .dsh-lock-list { margin: 0; padding: 0; list-style: none; }
-      .dsh-lock-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-block: 6px;
+      .dsh-lock-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding-block: 6px;
         border-block-start: 1px solid var(--dsw-alias-border-l1); }
       .dsh-lock-list li span { overflow-wrap: anywhere; }
+      .dsh-lock-plugin-config { flex-basis: 100%; }
       .dsh-lock-dialog { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px);
         margin: auto; padding: 24px; overflow: auto; overscroll-behavior: contain; border-radius: 18px;
         border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); pointer-events: auto; }
@@ -570,7 +596,8 @@ window.__ModuleLoader__.load({
           if (result?.ok === false && typeof result.error === 'string') {
             const retryAt = Number.isFinite(result.retryAt) && result.retryAt > Date.now() && result.retryAt <= 8.64e15
               ? result.retryAt : undefined;
-            return { ok: false, error: result.error, retryAt };
+            return { ok: false, error: result.error,
+              message: typeof result.message === 'string' ? result.message : undefined, retryAt };
           }
           throw new Error('Invalid lock response');
         } finally {
@@ -701,7 +728,7 @@ window.__ModuleLoader__.load({
       }, [retryAt]);
       const action = feedback?.action;
       const language = locale.getSnapshot().active;
-      const message = feedback?.hostMessage && /^zh(?:-|$)/i.test(language) ? feedback.hostMessage
+      const message = feedback?.hostMessage ? feedback.hostMessage
         : feedback?.key ? t(feedback.key) : '';
       const retry = retryAt > Date.now()
         ? t('retryAt', { time: new Date(retryAt).toLocaleTimeString(language) }) : '';
@@ -715,7 +742,7 @@ window.__ModuleLoader__.load({
         result(res, key, success) {
           if (res?.ok) setFeedback(success ? { key: success } : null);
           else if (res) setFeedback({ key: res.retryAt ? 'rateLimited' : res.error ? `${key}Failed` : 'requestFailed', error: true,
-            hostMessage: res.error, action: key, retryAt: res.retryAt });
+            hostMessage: res.message || res.error, action: key, retryAt: res.retryAt });
           return res?.ok === true;
         },
       };
@@ -738,6 +765,8 @@ window.__ModuleLoader__.load({
       const qqPasswordRequired = !state.smtpConfigured || original.host !== QQ_SMTP.host || original.port !== QQ_SMTP.port
         || original.security !== QQ_SMTP.security || qqAddress.trim() !== original.user;
       const [readingFile, setReadingFile] = useState(false);
+      const [importMode, setImportMode] = useState('package');
+      const [configureId, setConfigureId] = useState(null);
       const [transportPasswordRequired, setTransportPasswordRequired] = useState(!state.smtpConfigured);
       const feedback = useFeedback(t, locale);
       const editorRef = useRef(null);
@@ -873,6 +902,33 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         if (busy || !canWrite) return;
         const inputs = event.currentTarget.elements;
+        let config;
+        try {
+          config = JSON.parse(inputs.pluginConfig.value);
+          if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Invalid config');
+        } catch {
+          inputs.pluginConfig.focus();
+          feedback.show('invalidConfig', true);
+          return;
+        }
+        if (importMode === 'package') {
+          const directory = inputs.directory.value.trim();
+          if (!/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(directory)) {
+            inputs.directory.focus();
+            feedback.show('invalidDirectory', true);
+            return;
+          }
+          const masterPassword = inputs.managePassword.value;
+          inputs.managePassword.value = '';
+          feedback.clear();
+          const result = await service.post('import-package', { directory, config, hostOnly: inputs.hostOnly.checked, masterPassword });
+          if (active.current && feedback.result(result, 'import', 'imported')) {
+            inputs.directory.value = '';
+            inputs.pluginConfig.value = '{}';
+            inputs.hostOnly.checked = false;
+          }
+          return;
+        }
         const file = inputs.sourceFile.files[0];
         if (!file || !/\.cjs$/i.test(file.name) || file.size < 1 || file.size > MAX_SOURCE_BYTES) {
           feedback.show('invalidFile', true);
@@ -891,11 +947,34 @@ window.__ModuleLoader__.load({
           if (!active.current || service.getSnapshot().mode !== 'unlocked' || service.getSnapshot().status !== 'ready') return;
           const masterPassword = inputs.managePassword.value;
           inputs.managePassword.value = '';
-          const result = await service.post('import', { source, name: file.name, masterPassword });
-          if (active.current && feedback.result(result, 'import', 'imported')) inputs.sourceFile.value = '';
+          const result = await service.post('import', { source, name: file.name, config, masterPassword });
+          if (active.current && feedback.result(result, 'import', 'imported')) {
+            inputs.sourceFile.value = '';
+            inputs.pluginConfig.value = '{}';
+          }
         } finally {
           if (active.current) setReadingFile(false);
         }
+      }
+
+      async function configurePlugin(event, id) {
+        event.preventDefault();
+        if (busy || !canWrite) return;
+        const inputs = event.currentTarget.elements;
+        let config;
+        try {
+          config = JSON.parse(inputs.pluginConfig.value);
+          if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Invalid config');
+        } catch {
+          inputs.pluginConfig.focus();
+          feedback.show('invalidConfig', true);
+          return;
+        }
+        const masterPassword = inputs.managePassword.value;
+        inputs.managePassword.value = '';
+        feedback.clear();
+        const result = await service.post('configure', { id, config, masterPassword });
+        if (active.current && feedback.result(result, 'configure', 'configured')) setConfigureId(null);
       }
 
       async function removePlugin({ id, name }) {
@@ -964,7 +1043,6 @@ window.__ModuleLoader__.load({
           h('p', { className: 'dsh-lock-hint dsh-lock-test-status', role: 'status',
             'data-verified': state.smtpVerified || undefined }, t(testState)),
           state.smtpConfigured && !state.smtpVerified && h('p', { className: 'dsh-lock-hint' }, t('testTip')),
-          feedback.node,
           scheduleEditor(),
           state.deferredLock && h('p', { className: 'dsh-lock-hint', role: 'status' }, t('scheduleDeferred')),
         ),
@@ -974,17 +1052,40 @@ window.__ModuleLoader__.load({
             ? h(React.Fragment, null,
               h('p', { className: 'dsh-lock-hint' }, t('importTip')),
               h('form', { ref: importRef, className: 'dsh-lock-stack', autoComplete: 'off', onSubmit: importPlugin },
-                h('fieldset', { disabled: busy }, h('div', { className: 'dsh-lock-grid' },
-                  field(t('file'), { name: 'sourceFile', type: 'file', accept: '.cjs', required: true }),
-                  field(t('masterCurrent'), passwordProps('managePassword', { required: true })))),
+                h('fieldset', { disabled: busy, className: 'dsh-lock-stack' },
+                  h('label', { className: 'dsh-lock-field' }, h('span', null, t('importMode')),
+                    h('select', { value: importMode, onChange: event => setImportMode(event.target.value) },
+                      h('option', { value: 'package' }, t('packageMode')), h('option', { value: 'file' }, t('fileMode')))),
+                  importMode === 'package' ? h(React.Fragment, null,
+                    field(t('directory'), { name: 'directory', required: true, spellCheck: false }, t('directoryTip')),
+                    h('label', { className: 'dsh-lock-check' }, h('input', { type: 'checkbox', name: 'hostOnly' }), t('hostOnly')),
+                    h('p', { className: 'dsh-lock-hint' }, t('hostOnlyTip')))
+                    : field(t('file'), { name: 'sourceFile', type: 'file', accept: '.cjs', required: true }),
+                  h('label', { className: 'dsh-lock-field' }, h('span', null, t('pluginConfig')),
+                    h('textarea', { name: 'pluginConfig', defaultValue: '{}', rows: 5, required: true, spellCheck: false }),
+                    h('span', { className: 'dsh-lock-hint' }, t('configTip'))),
+                  field(t('masterCurrent'), passwordProps('managePassword', { required: true }))),
                 h('div', { className: 'dsh-lock-actions' }, button(t('import'), { type: 'submit', disabled: disabledFor('import') }))),
               state.managed.length
                 ? h('ul', { className: 'dsh-lock-list' }, state.managed.map(item => h('li', { key: item.id },
-                  h('span', null, item.name), button(t('remove'), { 'aria-label': t('removeNamed', { name: item.name }),
-                    disabled: disabledFor('remove'), onClick: () => removePlugin(item) }))))
+                  h('span', null, item.name), h('div', { className: 'dsh-lock-actions' },
+                    button(t('configurePlugin'), { 'aria-label': t('configureNamed', { name: item.name }),
+                      'aria-expanded': configureId === item.id, disabled: disabledFor('configure'),
+                      onClick: () => setConfigureId(configureId === item.id ? null : item.id) }),
+                    button(t('remove'), { 'aria-label': t('removeNamed', { name: item.name }),
+                      disabled: disabledFor('remove'), onClick: () => removePlugin(item) })),
+                  configureId === item.id && h('form', { className: 'dsh-lock-stack dsh-lock-plugin-config', autoComplete: 'off',
+                    onSubmit: event => configurePlugin(event, item.id) },
+                    h('fieldset', { disabled: busy, className: 'dsh-lock-stack' },
+                      h('label', { className: 'dsh-lock-field' }, h('span', null, t('pluginConfig')),
+                        h('textarea', { name: 'pluginConfig', defaultValue: '{}', rows: 5, required: true, spellCheck: false }),
+                        h('span', { className: 'dsh-lock-hint' }, t('configReplaceTip'))),
+                      field(t('masterCurrent'), passwordProps('managePassword', { required: true }))),
+                    button(t('savePluginConfig'), { type: 'submit', disabled: disabledFor('configure') })))))
                 : state.managedCount === 0 && h('p', { className: 'dsh-lock-hint' }, t('empty')))
             : h('p', { className: 'dsh-lock-hint' }, t('manageAfterTest')),
         ),
+        feedback.node,
         busy && h('p', { role: 'status' }, t('working')),
       );
     }

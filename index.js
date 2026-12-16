@@ -7,7 +7,7 @@ export const name = 'dsh-lock-gate';
 export const inject = ['connection', 'webServer', 'storageDomain'];
 export const API_PATH = '/dsh-lock-gate/api';
 export const AUDIT_PATH = '/dsh-lock-gate/audit';
-const MAX_BODY_BYTES = 800 * 1024; // Allow JSON-escaped source up to the 128 KiB import limit.
+const MAX_BODY_BYTES = 50 * 1024 * 1024; // Bounded JSON escaping for an 8 MiB legacy CJS upload.
 const domainSpec = {
   name: 'dsh_lock_gate',
   version: 1,

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { API_PATH, AUDIT_PATH, apply, createRoute, hasActiveWork } from '../index.js';
 import { DEFAULT_SCHEDULE, LockGate, precedingOccurrence } from '../gate.js';
@@ -14,8 +17,8 @@ const source = 'module.exports = (ctx) => { ctx.transitions.push("mount"); retur
 
 function fakeCordis(transitions) {
   return {
-    plugin(spec) {
-      const start = spec.apply({ transitions });
+    plugin(spec, config) {
+      const start = Promise.resolve().then(() => spec.apply({ transitions }, config));
       return { then: (...args) => start.then(...args), async dispose() { await (await start.catch(() => null))?.(); } };
     },
   };
@@ -52,6 +55,102 @@ function fixture({ isHostBusy } = {}) {
 }
 
 const act = (gate, action, fields) => gate.action({ action, masterPassword: PASSWORD, ...fields });
+
+test('ordinary package config is encrypted, replaced, rolled back and restored after lock/restart', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'stillpoint-gate-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: 'ordinary-host', type: 'module', exports: './index.js' }));
+  await writeFile(join(directory, 'index.js'), `import { activate } from './relative.js'; export const inject = []; export const apply = activate;`);
+  await writeFile(join(directory, 'relative.js'), `export function activate(ctx, config) {
+    if (config.fail) throw new Error('fixture invalid configuration');
+    ctx.transitions.push('mount:' + config.value);
+    return () => ctx.transitions.push('stop:' + config.value);
+  }`);
+  const f = fixture();
+  let gate = f.acquire();
+  await act(gate, 'save', { smtp: { ...smtp, password: SMTP_PASSWORD }, schedule: DEFAULT_SCHEDULE });
+  await act(gate, 'test');
+  await assert.rejects(act(gate, 'import-package', { directory, config: {} , masterPassword: 'incorrect password' }), { status: 403 });
+  await act(gate, 'import-package', { directory, config: { value: 'secret-first' } });
+  const id = gate.state().managed[0].id;
+  const stored = JSON.stringify(f.snapshot());
+  assert.ok(!stored.includes('secret-first'));
+  assert.ok(!stored.includes('ordinary-host'));
+  assert.deepEqual(f.transitions, ['mount:secret-first']);
+  await act(gate, 'configure', { id, config: { value: 'secret-second' } });
+  const beforeInvalid = JSON.stringify(f.snapshot());
+  await assert.rejects(act(gate, 'configure', { id, config: { fail: true, value: 'bad' } }), /已恢复原配置/);
+  assert.equal(JSON.stringify(f.snapshot()), beforeInvalid);
+  f.failNextWrite();
+  await assert.rejects(act(gate, 'configure', { id, config: { value: 'not-persisted' } }), /无法保存/);
+  assert.equal(JSON.stringify(f.snapshot()), beforeInvalid);
+  assert.equal(gate.state().mode, 'unlocked');
+  assert.equal(gate.state().managed.length, 1);
+  await act(gate, 'lock');
+  assert.equal(gate.state().managed.length, 0);
+  await gate.stop();
+  // The encrypted copy is self-contained after import; it never reads the
+  // original directory on unlock or restart.
+  await rm(directory, { recursive: true, force: true });
+  gate = f.acquire();
+  assert.equal(gate.state().mode, 'locked');
+  f.advance(60_000);
+  await act(gate, 'send');
+  await act(gate, 'unlock', { code: f.deliveries.at(-1).code });
+  assert.equal(f.transitions.at(-1), 'mount:secret-second');
+  assert.equal(gate.state().managed[0].id, id);
+  await gate.stop();
+  assert.equal(f.transitions.at(-1), 'stop:secret-second');
+});
+
+test('import persistence failure unmounts the candidate and retains only the old ciphertext', async () => {
+  const f = fixture();
+  const gate = f.acquire();
+  await act(gate, 'save', { smtp: { ...smtp, password: SMTP_PASSWORD }, schedule: DEFAULT_SCHEDULE });
+  await act(gate, 'test');
+  const before = JSON.stringify(f.snapshot());
+  f.failNextWrite();
+  await assert.rejects(act(gate, 'import', { name: 'rollback.cjs', source, config: { secret: 'encrypted' } }), /无法保存/);
+  assert.equal(JSON.stringify(f.snapshot()), before);
+  assert.deepEqual(f.transitions, ['mount', 'unmount']);
+  assert.equal(gate.state().managedCount, 0);
+  await gate.stop();
+});
+
+test('configuration cleanup failure fails closed and preserves the original encrypted entry', async () => {
+  const f = fixture();
+  const gate = f.acquire();
+  await act(gate, 'save', { smtp: { ...smtp, password: SMTP_PASSWORD }, schedule: DEFAULT_SCHEDULE });
+  await act(gate, 'test');
+  await act(gate, 'import', { name: 'cleanup.cjs', source: 'module.exports = () => () => { throw Error("fixture cleanup failure"); };' });
+  const id = gate.state().managed[0].id;
+  const before = JSON.stringify(f.snapshot());
+  await assert.rejects(act(gate, 'configure', { id, config: { enabled: false } }), { status: 503 });
+  assert.equal(gate.state().mode, 'error');
+  assert.equal(gate.key, undefined);
+  assert.equal(gate.otp, undefined);
+  assert.equal(JSON.stringify(f.snapshot()), before);
+  assert.deepEqual(gate.state().managed, []);
+  await gate.stop();
+});
+
+test('unlock rollback cleanup failure enters recovery even after mounted entries were removed', async () => {
+  const f = fixture();
+  const gate = f.acquire();
+  await act(gate, 'save', { smtp: { ...smtp, password: SMTP_PASSWORD }, schedule: DEFAULT_SCHEDULE });
+  await act(gate, 'test');
+  await act(gate, 'lock');
+  f.advance(60_000);
+  await act(gate, 'send');
+  const before = JSON.stringify(f.snapshot());
+  gate.managed.mountAll = async () => { throw Object.assign(new Error('fixture rollback cleanup failure'), { cleanupFailed: true }); };
+  await assert.rejects(act(gate, 'unlock', { code: f.deliveries.at(-1).code }), { status: 503 });
+  assert.equal(gate.state().mode, 'error');
+  assert.equal(gate.key, undefined);
+  assert.equal(gate.otp, undefined);
+  assert.equal(JSON.stringify(f.snapshot()), before);
+  await gate.stop();
+});
 
 test('before SMTP verification, manual lock and scheduled lock cannot block setup', async () => {
   const f = fixture();

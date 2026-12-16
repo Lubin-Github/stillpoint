@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHmac, hkdfSync } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import {
-  addItem, authenticateVault, createVault, listItems, openVault, removeItem, validatePassword, validateVault,
+  addItem, authenticateVault, createVault, listItems, openVault, removeItem, replaceItem, validatePassword, validateVault,
 } from '../vault.js'
 
 const PASSWORD = '独立・vault-password-🔐'
@@ -161,7 +161,7 @@ test('validates shape, canonical encodings, and limits before authentication', (
     (v) => { v.items = new Array(129) },
     (v) => { v.items[0].iv = '' },
     (v) => { v.items[0].tag = `${v.items[0].tag.slice(0, -1)}B` },
-    (v) => { v.items[0].ciphertext = 'A'.repeat(3 * 1024 * 1024) },
+    (v) => { v.items[0].ciphertext = 'A'.repeat(45 * 1024 * 1024) },
     (v) => { v.items[0].id = v.items[1].id },
     (v) => { v.items[0].id += '\n' },
     (v) => { delete v.items[0] },
@@ -187,7 +187,7 @@ test('applies item field, count and aggregate ciphertext bounds to additions', (
     { ...SECRET_ITEM, id: '../plugin' },
     { ...SECRET_ITEM, name: 'é'.repeat(129) },
     { ...SECRET_ITEM, name: '  ' },
-    { ...SECRET_ITEM, source: '🔐'.repeat(64 * 1024) + 'a' },
+    { ...SECRET_ITEM, source: '🔐'.repeat(2560 * 1024) + 'a' },
     { ...SECRET_ITEM, source: '\ud800' },
   ]) assert.throws(() => addItem(initial, key, invalid), /Invalid vault item/)
   let full = initial
@@ -197,9 +197,9 @@ test('applies item field, count and aggregate ciphertext bounds to additions', (
   assert.equal(validateVault(jsonClone(full)).items.length, 128)
   assert.throws(() => addItem(full, key, SECRET_ITEM), /item limit/)
 
-  // Six escaped bytes per source character hit the 8 MiB aggregate limit
+  // Six escaped bytes per source character hit the 32 MiB aggregate limit
   // after five additions while staying within the per-item source limit.
-  const large = { name: 'Item', source: '\u0000'.repeat(256 * 1024) }
+  const large = { name: 'Item', source: '\u0000'.repeat(1024 * 1024) }
   full = initial
   for (let index = 0; index < 5; index += 1) full = addItem(full, key, { id: `large-${index}`, ...large })
   assert.equal(listItems(full, key)[0].source, large.source)
@@ -208,4 +208,15 @@ test('applies item field, count and aggregate ciphertext bounds to additions', (
   const oversized = jsonClone(full)
   oversized.items.push({ ...oversized.items[0], id: 'one-too-many' })
   assert.throws(() => validateVault(oversized), /Invalid vault data/)
+})
+
+test('replacing an encrypted item keeps order, authenticates all fields and leaves the old snapshot recoverable', () => {
+  const next = { ...SECRET_ITEM, source: 'new encrypted configuration and code' }
+  const replaced = replaceItem(vault, key, next)
+  assert.deepEqual(listItems(replaced, key), [next, OTHER_ITEM])
+  assert.deepEqual(listItems(vault, key), [SECRET_ITEM, OTHER_ITEM])
+  assert.notEqual(vault.items[0].iv, replaced.items[0].iv)
+  assert.ok(!JSON.stringify(replaced).includes(next.source))
+  assert.throws(() => replaceItem(vault, Buffer.alloc(32), next), /authentication failed/)
+  assert.throws(() => replaceItem(vault, key, { ...next, id: 'missing' }), /does not exist/)
 })

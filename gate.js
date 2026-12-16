@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
-import { addItem, authenticateVault, createVault, listItems, removeItem, validatePassword, validateVault } from './vault.js';
+import { addItem, authenticateVault, createVault, listItems, removeItem, replaceItem, validatePassword, validateVault } from './vault.js';
+import { decodeManagedSource, encodeManagedSource, MAX_CODE_BYTES, ManagedError, preparePackage } from './package-import.js';
 import { deliverMail, openSmtp, sameSmtpAccount, sealSmtp, smtpEnvelopeSchema, smtpSchema } from './mail.js';
 
 export const DEFAULT_SCHEDULE = { enabled: false, cron: '0 18 * * 1-5', timezone: 'Asia/Shanghai' };
@@ -153,6 +154,8 @@ export class LockGate {
           case 'send': await this.send(body); break;
           case 'unlock': await this.unlock(body); break;
           case 'import': await this.importItem(body); break;
+          case 'import-package': await this.importPackage(body); break;
+          case 'configure': await this.configureItem(body); break;
           case 'remove': await this.removeItem(body); break;
           default: throw new GateError('未知操作。');
         }
@@ -329,6 +332,9 @@ export class LockGate {
     try { await this.managed.unmountAll(); } catch {
       this.audit('managed_stop_failed');
       this.mode = 'error';
+      this.clearCode();
+      this.key?.fill(0);
+      this.key = undefined;
       throw new GateError('托管插件清理失败，请重启 DSH。', 503);
     }
   }
@@ -388,10 +394,16 @@ export class LockGate {
   }
 
   async mount(key) {
-    try { await this.managed.mountAll(listItems(this.snapshot.vault, key)); } catch {
+    try { await this.managed.mountAll(listItems(this.snapshot.vault, key)); } catch (error) {
       this.audit('managed_start_failed');
       await this.disposeManaged();
-      throw new GateError('托管插件启动失败，仍保留加密数据。', 409);
+      if (error?.cleanupFailed) {
+        this.mode = 'error';
+        this.key?.fill(0);
+        this.key = undefined;
+        throw new GateError('托管插件回滚清理异常，请重启 DSH；原加密数据仍保留。', 503);
+      }
+      throw new GateError(error instanceof ManagedError ? `${error.message} 仍保留加密数据。` : '托管插件启动失败，仍保留加密数据。', 409);
     }
   }
 
@@ -399,18 +411,41 @@ export class LockGate {
     this.assertMode('unlocked');
     if (!this.snapshot?.verified) throw new GateError('请先通过 SMTP 测试。');
     if (typeof body.name !== 'string' || !/^[^/\\\u0000-\u001f]+\.cjs$/i.test(body.name) ||
-        typeof body.source !== 'string' || Buffer.byteLength(body.source) > 128 * 1024) {
-      throw new GateError('请选择不超过 128 KiB 的独立 .cjs 插件。');
+        typeof body.source !== 'string' || !body.source.trim() || Buffer.byteLength(body.source) > MAX_CODE_BYTES) {
+      throw new GateError('请选择非空且不超过 8 MiB 的独立 .cjs 插件。');
     }
     await this.reauthenticate(body.masterPassword);
-    const item = { id: randomUUID(), name: body.name, source: body.source };
+    let source;
+    try { source = encodeManagedSource({ code: body.source, config: body.config, metadata: { format: 'legacy-cjs' } }); } catch (error) {
+      throw new GateError(error instanceof ManagedError ? error.message : '插件配置无效。');
+    }
+    await this.installItem({ id: randomUUID(), name: body.name, source });
+  }
+
+  async importPackage(body) {
+    this.assertMode('unlocked');
+    if (!this.snapshot?.verified) throw new GateError('请先通过 SMTP 测试。');
+    await this.reauthenticate(body.masterPassword);
+    let prepared;
+    try { prepared = await preparePackage(body.directory, { config: body.config, hostOnly: body.hostOnly }); } catch (error) {
+      throw new GateError(error instanceof ManagedError ? error.message : '插件目录导入失败，请检查 Host 本机路径。');
+    }
+    await this.installItem({ id: randomUUID(), ...prepared });
+  }
+
+  async installItem(item) {
     let vault;
     try { vault = addItem(this.snapshot.vault, this.key, item); } catch {
       throw new GateError('插件文件无效，或已达到托管存储容量。');
     }
-    try { await this.managed.mount(item); } catch {
+    try { await this.managed.mount(item); } catch (error) {
       this.audit('managed_start_failed');
-      throw new GateError('插件启动失败，请检查入口和依赖。');
+      if (error?.cleanupFailed) {
+        this.mode = 'error';
+        this.key?.fill(0);
+        this.key = undefined;
+      }
+      throw new GateError(error instanceof ManagedError ? error.message : '插件启动失败，请检查入口和依赖。');
     }
     try { await this.commit({ ...this.snapshot, vault }); } catch (error) {
       try { await this.managed.unmount(item.id); } catch {
@@ -420,6 +455,40 @@ export class LockGate {
         this.key = undefined;
       }
       throw error;
+    }
+  }
+
+  async configureItem(body) {
+    this.assertMode('unlocked');
+    await this.reauthenticate(body.masterPassword);
+    const previous = listItems(this.snapshot.vault, this.key).find(item => item.id === body.id);
+    if (!previous) throw new GateError('找不到该托管插件。', 404);
+    let next, vault;
+    try {
+      next = { ...previous, source: encodeManagedSource({ ...decodeManagedSource(previous.source), config: body.config }) };
+      vault = replaceItem(this.snapshot.vault, this.key, next);
+    } catch (error) { throw new GateError(error instanceof ManagedError ? error.message : '插件配置无效或已达到存储容量。'); }
+    try { await this.managed.unmount(previous.id); } catch {
+      this.mode = 'error';
+      this.key.fill(0);
+      this.key = undefined;
+      throw new GateError('更新配置前清理插件失败，请重启 DSH。', 503);
+    }
+    try {
+      await this.managed.mount(next);
+      await this.commit({ ...this.snapshot, vault });
+    } catch (error) {
+      try {
+        if (error?.cleanupFailed) throw error;
+        await this.managed.unmount(next.id);
+        await this.managed.mount(previous);
+      } catch {
+        this.mode = 'error';
+        this.key.fill(0);
+        this.key = undefined;
+        throw new GateError('配置更新失败且插件未能恢复；保留原加密数据，请重启 DSH。', 503);
+      }
+      throw error instanceof GateError ? error : new GateError(error instanceof ManagedError ? `${error.message} 已恢复原配置。` : '配置更新失败，已恢复原配置。', 409);
     }
   }
 

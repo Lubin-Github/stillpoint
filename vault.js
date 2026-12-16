@@ -11,10 +11,10 @@ const IV_BYTES = 12
 const TAG_BYTES = 16
 const MAX_ITEMS = 128
 const MAX_NAME_BYTES = 256
-const MAX_SOURCE_BYTES = 256 * 1024
+const MAX_SOURCE_BYTES = 10 * 1024 * 1024
 // JSON string escaping can expand UTF-8 bytes sixfold, plus object syntax.
 const MAX_ITEM_BYTES = 6 * (MAX_NAME_BYTES + MAX_SOURCE_BYTES) + 64
-const MAX_CIPHERTEXT_BYTES = 8 * 1024 * 1024
+const MAX_CIPHERTEXT_BYTES = 32 * 1024 * 1024
 const WORKER_TIMEOUT_MS = 60_000
 const DOMAIN = 'dsh-lock-gate/vault/v1'
 const UTF8 = new TextDecoder('utf-8', { fatal: true })
@@ -304,4 +304,18 @@ export function removeItem(input, key, id) {
   const remaining = items.filter((item) => item.id !== id)
   if (remaining.length === items.length) throw new Error('Vault item does not exist.')
   return signedSnapshot(kdf, remaining, key)
+}
+
+export function replaceItem(input, key, item) {
+  const { kdf, items } = authenticate(input, key)
+  const [id, name, source] = fields(item, ['id', 'name', 'source'])
+  assertId(id)
+  checkItemContent(name, source)
+  if (!items.some(existing => existing.id === id)) throw new Error('Vault item does not exist.')
+  const next = encryptItem(kdf, key, id, name, source)
+  const updated = items.map(existing => existing.id === id ? next : existing)
+  if (updated.reduce((sum, { ciphertext }) => sum + Math.floor(ciphertext.length * 3 / 4), 0) > MAX_CIPHERTEXT_BYTES) {
+    throw new Error('Vault size limit reached.')
+  }
+  return signedSnapshot(kdf, updated, key)
 }
