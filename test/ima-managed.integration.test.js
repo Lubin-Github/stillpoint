@@ -202,7 +202,9 @@ test('original IMA Host package registers, executes and unloads in real Cordis',
     const beforeUpload = requests.length;
     const uploaded = await handler.fetch(uploadRequest(), peer);
     assert.equal(uploaded.status, 200);
-    assert.deepEqual(await uploaded.json(), { ok: true, name: uploadName, mediaId: 'uploaded_fixture', syncScheduled: false });
+    assert.deepEqual(await uploaded.json(), {
+      ok: true, name: uploadName, mediaId: 'uploaded_fixture', syncScheduled: false, tracked: false,
+    });
     assert.deepEqual(requests.slice(beforeUpload).map(request => request.endpoint), [
       'check_repeated_names', 'create_media', 'cos_put', 'add_knowledge',
     ]);
@@ -210,6 +212,13 @@ test('original IMA Host package registers, executes and unloads in real Cordis',
 
   const listed = await execute('ima_search_knowledge_base', { query: '', limit: 1 });
   assert.equal(listed.info_list[0].kb_id, 'kb_fixture');
+  // IMA 0.4 syncs only explicitly tracked scopes. Add the fixture base and note
+  // through the Host route before exercising sync through Stillpoint.
+  const addedBase = await route('addKnowledgeBase', { knowledgeBaseId: 'kb_fixture' });
+  assert.equal(addedBase.status, 200, JSON.stringify(addedBase.body));
+  const addedNote = await route('addKnowledgeDocument', { knowledgeBaseId: 'kb_fixture', mediaId: 'note_fixture' });
+  assert.equal(addedNote.status, 200, JSON.stringify(addedNote.body));
+  assert.equal(addedNote.body.syncScheduled, false);
   // IMA's sync throttle unrefs its timers; hold the loop only during this call.
   const keepAlive = setInterval(() => {}, 1000);
   let synced;

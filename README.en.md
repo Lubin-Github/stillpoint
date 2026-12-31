@@ -24,7 +24,7 @@ When you step away from your desk, finish work for the day, or run DeepSeek Harn
 
 | Component | Implementation Details |
 | --- | --- |
-| **Package & compatibility** | npm: `stillpoint` (`v1.0.14`) · Node.js `>=22` · DSH Desktop & Web `^0.2.2-rc.5` or `^0.3.0-rc.1` |
+| **Package & compatibility** | npm: `stillpoint` (`v1.0.15`) · Node.js `>=22` · DSH Desktop & Web `^0.2.2-rc.5`, `^0.3.0-rc.1` or `^0.4.0-rc.1` |
 | **Lock triggers** | Manual lock, weekly schedule preset (defaults to Mon–Fri `18:00` `Asia/Shanghai`, disabled initially), 5-field Cron, locked-on-restart boot gate, and downtime catch-up check |
 | **Activity & work detection** | 25s UI activity leases, 90s foreground interaction grace window, 5s check cadence; tracks live DSH agents (`running`) and background jobs (`running` / `stopping`) |
 | **Cryptography & vault** | Worker-thread Argon2id (`64 MiB` memory, 3 iterations, parallelism 1) + domain-separated AES-256-GCM encryption for managed plugin names, source, configuration, and SMTP authorization codes |
@@ -35,7 +35,7 @@ When you step away from your desk, finish work for the day, or run DeepSeek Harn
 
 ## Installation
 
-Use Stillpoint `1.0.14` or later on DSH `0.3.0-rc.1`. The upgrade keeps existing encrypted data and mail settings. If the lock screen appears after reload, use your existing master password and a fresh email code.
+Use Stillpoint `1.0.15` or later on DSH `0.3.0-rc.1` or `0.4.0-rc.1`. The upgrade keeps existing encrypted data and mail settings. If the lock screen appears after reload, use your existing master password and a fresh verification code.
 
 ### Install via CLI or npm
 
@@ -46,7 +46,7 @@ dsh plugin --profile web add stillpoint
 Replace `--profile web` with `--profile desktop` for the Desktop profile. If a newly published npm release is still within DSH's 24-hour release-age window or pending registry sync, you can install the prebuilt GitHub Release tarball directly:
 
 ```sh
-dsh plugin --profile web add https://github.com/Lubin-Github/stillpoint/releases/download/v1.0.14/stillpoint-1.0.14.tgz
+dsh plugin --profile web add https://github.com/Lubin-Github/stillpoint/releases/download/v1.0.15/stillpoint-1.0.15.tgz
 ```
 
 Refresh the interface after applying the installation. Open **Settings → Stillpoint** or follow the setup prompt. Manual and scheduled locking become available after the SMTP test succeeds.
@@ -73,7 +73,7 @@ npm ci --ignore-scripts
 npm pack --ignore-scripts
 ```
 
-In the DSH plugin manager, install the generated `stillpoint-1.0.14.tgz` using its absolute path. Refresh the interface after applying the installation. Open **Settings → Stillpoint** or follow the setup prompt. Manual and scheduled locking become available after the SMTP test succeeds.
+In the DSH plugin manager, install the generated `stillpoint-1.0.15.tgz` using its absolute path. Refresh the interface after applying the installation. Open **Settings → Stillpoint** or follow the setup prompt. Manual and scheduled locking become available after the SMTP test succeeds.
 
 ## Configure Email and Unlock
 
